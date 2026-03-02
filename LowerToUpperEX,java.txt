@@ -1,0 +1,11 @@
+import java.util.Scanner;
+class LowerToUpperEX {
+public static void main(String[] args) {
+LowerToUpperEX obj = new LowerToUpperEX();
+obj.convertToUpper();
+}
+void convertToUpper() {
+String str = "Bhargvai";
+System.out.println(str.toUpperCase());
+}
+}
