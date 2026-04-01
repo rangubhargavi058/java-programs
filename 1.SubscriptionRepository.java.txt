@@ -1,0 +1,330 @@
+1.SubscriptionRepository.java
+
+
+package com.example.demo.repository;
+
+import com.example.demo.entity.Subscription;
+import org.springframework.data.jpa.repository.JpaRepository;
+import java.util.List;
+
+public interface SubscriptionRepository extends JpaRepository<Subscription, Long> {
+
+    // 🔥 ADD THIS LINE
+    List<Subscription> findByUserId(Long userId);
+}
+
+
+
+2.HomeController.java
+
+
+package com.example.demo.controller;
+
+import com.example.demo.entity.User;
+import com.example.demo.repository.MembershipPlanRepository;
+
+import jakarta.servlet.http.HttpSession;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+
+@Controller
+public class HomeController {
+
+    @Autowired
+    private MembershipPlanRepository membershipPlanRepository;
+
+    // =========================
+    // 🔥 HOME PAGE
+    // =========================
+    @GetMapping("/home")
+    public String home(Model model, HttpSession session) {
+        // Get logged-in user
+        User user = (User) session.getAttribute("loggedInUser");
+
+        if (user == null) {
+            return "redirect:/login";
+        }
+
+        // Send plans and user to the UI
+        model.addAttribute("plans", membershipPlanRepository.findAll());
+        model.addAttribute("user", user);
+
+        return "home";
+    }
+
+    // =========================
+    // 🔥 ABOUT US PAGE (NEW)
+    // =========================
+    @GetMapping("/about")
+    public String showAboutPage(HttpSession session, Model model) {
+        // We check for the user so the Navbar can say "Dashboard" if they are logged in,
+        // or "Login" if they are a guest looking at the About page.
+        User user = (User) session.getAttribute("loggedInUser");
+        
+        if (user != null) {
+            model.addAttribute("user", user);
+        }
+        
+        return "about";
+    }
+}
+
+
+
+3.SubscriptionController.java
+
+package com.example.demo.controller;
+
+import com.example.demo.entity.Subscription;
+import com.example.demo.entity.User;
+import com.example.demo.entity.MembershipPlan;
+import com.example.demo.service.SubscriptionService;
+
+import jakarta.servlet.http.HttpSession;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+@Controller
+@RequestMapping("/subscriptions")
+public class SubscriptionController {
+
+    @Autowired
+    private SubscriptionService subscriptionService;
+
+    // =========================
+    // 🔥 SHOW PAYMENT PAGE (FIXED)
+    // =========================
+    @GetMapping("/pay")
+    public String showPaymentPage(@RequestParam Long planId,
+                                 Model model,
+                                 HttpSession session) {
+
+        User user = (User) session.getAttribute("loggedInUser");
+
+        if (user == null) {
+            return "redirect:/login";
+        }
+
+        // 🔥 FETCH PLAN FROM DATABASE
+        MembershipPlan plan = subscriptionService.getPlanById(planId);
+
+        if (plan == null) {
+            return "redirect:/home";
+        }
+
+        // 🔥 SEND PLAN TO HTML
+        model.addAttribute("plan", plan);
+        model.addAttribute("planId", planId);
+
+        return "payment";
+    }
+
+    // =========================
+    // 🔥 CREATE SUBSCRIPTION AFTER PAYMENT
+    // =========================
+    @PostMapping("/create")
+    public String createSubscription(@RequestParam Long planId,
+                                     HttpSession session) {
+
+        User user = (User) session.getAttribute("loggedInUser");
+
+        if (user == null) {
+            return "redirect:/login";
+        }
+
+        Subscription sub = subscriptionService.createSubscription(user.getId(), planId);
+
+        System.out.println("SUBSCRIPTION CREATED: " + sub.getId());
+
+        // 🔥 Redirect to dashboard
+        return "success";
+    }
+}
+
+
+
+4.home.html
+
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Gym Portal - Home</title>
+    <style>
+        * {
+            box-sizing: border-box; margin: 0; padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            scroll-behavior: smooth; /* Enables the smooth scroll down */
+        }
+
+        body { background-color: #0b0b0b; color: white; overflow-x: hidden; }
+
+        /* ===== NAVBAR ===== */
+        .navbar {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 20px 50px; background: rgba(0, 0, 0, 0.85); position: fixed;
+            width: 100%; top: 0; z-index: 100; backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .logo { color: #e50914; font-weight: 900; font-size: 28px; text-transform: uppercase; letter-spacing: 2px; }
+        .nav-links a { color: white; text-decoration: none; margin: 0 20px; font-weight: 600; font-size: 16px; transition: 0.3s; }
+        .nav-links a:hover { color: #e50914; }
+        .nav-right { display: flex; align-items: center; gap: 20px; font-size: 16px; font-weight: 500; }
+        .nav-right a { color: white; text-decoration: none; padding: 8px 20px; border: 1px solid white; border-radius: 20px; transition: 0.3s; }
+        .nav-right a:hover { background: #e50914; border-color: #e50914; }
+
+        /* ===== HERO SECTION ===== */
+        .hero {
+            height: 100vh;
+            background: linear-gradient(rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0.9)), 
+                        url('https://images.unsplash.com/photo-1534438327276-14e5300c3a48?q=80&w=1470&auto=format&fit=crop') center/cover no-repeat;
+            display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 0 20px;
+        }
+        .hero h1 { font-size: 65px; text-transform: uppercase; font-weight: 900; letter-spacing: 2px; margin-bottom: 20px; text-shadow: 2px 4px 15px rgba(0,0,0,0.8); animation: fadeInDown 1s ease; }
+        .hero h1 span { color: #e50914; }
+        .hero p { font-size: 22px; color: #d1d1d1; max-width: 700px; margin-bottom: 40px; line-height: 1.6; animation: fadeInUp 1.2s ease; }
+        
+        .cta-btn {
+            padding: 18px 45px; font-size: 18px; font-weight: bold; text-transform: uppercase; background: #e50914; color: white;
+            border: none; border-radius: 35px; cursor: pointer; text-decoration: none; transition: 0.4s ease; box-shadow: 0 10px 25px rgba(229, 9, 20, 0.5); animation: fadeInUp 1.4s ease;
+        }
+        .cta-btn:hover { background: #ff1a1a; transform: translateY(-5px); box-shadow: 0 15px 35px rgba(229, 9, 20, 0.7); }
+
+        /* ===== SHARED SECTION STYLES ===== */
+        .section-wrapper { padding: 100px 50px; text-align: center; background: #0b0b0b; }
+        .section-title { font-size: 45px; font-weight: 900; text-transform: uppercase; margin-bottom: 60px; color: white; }
+        .section-title span { color: #e50914; }
+
+        /* ===== PLANS SECTION ===== */
+        .plans-container { display: flex; justify-content: center; gap: 40px; flex-wrap: wrap; }
+        .plan-card {
+            background: rgba(30, 30, 30, 0.6); border: 1px solid rgba(255, 255, 255, 0.1); backdrop-filter: blur(10px);
+            padding: 45px 30px; border-radius: 20px; width: 340px; transition: 0.4s ease; position: relative; overflow: hidden;
+        }
+        .plan-card:hover { transform: translateY(-15px); border-color: #e50914; box-shadow: 0 15px 40px rgba(229, 9, 20, 0.3); background: rgba(40, 40, 40, 0.9); }
+        .plan-card h2 { font-size: 30px; color: #fff; margin-bottom: 15px; text-transform: uppercase; letter-spacing: 1px; }
+        .plan-price { font-size: 40px; font-weight: 900; color: #e50914; margin-bottom: 25px; }
+        .plan-price span { font-size: 18px; color: #aaaaaa; font-weight: normal; }
+        .plan-details { list-style: none; margin-bottom: 35px; color: #cccccc; text-align: left; }
+        .plan-details li { margin-bottom: 15px; font-size: 17px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); padding-bottom: 10px; }
+        .plan-details li::before { content: '✔'; color: #00ff88; margin-right: 10px; }
+        .subscribe-btn {
+            width: 100%; padding: 16px; font-size: 18px; font-weight: bold; text-transform: uppercase; background: transparent;
+            border: 2px solid #e50914; color: white; border-radius: 10px; cursor: pointer; transition: 0.4s;
+        }
+        .plan-card:hover .subscribe-btn { background: #e50914; box-shadow: 0 5px 15px rgba(229, 9, 20, 0.4); }
+
+        /* ===== ABOUT SECTION ===== */
+        .about-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 30px; max-width: 1200px; margin: 0 auto; text-align: left; }
+        .about-card {
+            background: rgba(20, 20, 20, 0.8); border: 1px solid rgba(255, 255, 255, 0.05); padding: 40px; border-radius: 16px; transition: 0.3s ease;
+        }
+        .about-card:hover { transform: translateY(-5px); border-color: #e50914; background: rgba(30, 30, 30, 1); }
+        .about-card h2 { color: #fff; margin-bottom: 15px; font-size: 24px; text-transform: uppercase; border-left: 4px solid #e50914; padding-left: 10px; }
+        .about-card p { color: #ccc; line-height: 1.7; font-size: 16px; margin-bottom: 15px; }
+        .full-card { grid-column: 1 / -1; text-align: center; }
+        .full-card h2 { border-left: none; padding-left: 0; }
+        ul.perks { list-style: none; margin-top: 15px; padding: 0; }
+        ul.perks li { color: #ddd; margin-bottom: 10px; font-size: 16px; }
+        ul.perks li::before { content: '🔥'; margin-right: 10px; }
+
+        /* Animations */
+        @keyframes fadeInDown { from { opacity: 0; transform: translateY(-30px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+<div class="navbar">
+    <div class="logo">Iron Forge Gym</div>
+
+    <div class="nav-links">
+        <a href="#">Home</a>
+        <a href="#plans">Memberships</a>
+        <a href="#about">About Us</a>
+        <a href="/dashboard">Dashboard</a>
+        <a href="/profile">Profile</a>
+    </div>
+
+    <div class="nav-right">
+        <span>Welcome, <b th:text="${user.name}"></b>!</span>
+        <a href="/logout">Logout</a>
+    </div>
+</div>
+
+<div class="hero">
+    <h1>Forge Your <span>Legacy</span></h1>
+    <p>Welcome to the ultimate fitness portal. Push your limits, achieve your goals, and transform your body with our premium training programs and state-of-the-art facilities.</p>
+    <a href="#plans" class="cta-btn">View Membership Plans</a>
+</div>
+
+<div id="plans" class="section-wrapper">
+    <h2 class="section-title">Choose Your <span>Plan</span></h2>
+
+    <div class="plans-container">
+        <div class="plan-card" th:each="plan : ${plans}">
+            <h2 th:text="${plan.name}"></h2>
+            <div class="plan-price">
+                <span th:text="'₹' + ${plan.price}"></span><span>/ total</span>
+            </div>
+            <ul class="plan-details">
+                <li th:text="'Duration: ' + ${plan.duration} + ' Months Access'"></li>
+                <li th:text="'Exclusive Discount: ' + ${plan.discount} + '% OFF'"></li>
+                <li>Full Gym Access</li>
+                <li>Free Locker Room</li>
+            </ul>
+            <form action="/subscriptions/pay" method="get">
+                <input type="hidden" name="planId" th:value="${plan.id}">
+                <button class="subscribe-btn">Subscribe Now</button>
+            </form>
+        </div>
+        <div style="margin-top: 15px;">
+    <div th:if="${activePlanId == plan.id}">
+        <button class="subscribe-btn" disabled style="background: rgba(255,255,255,0.1); border-color: #555; color: #888; cursor: not-allowed; box-shadow: none;">
+            Current Plan Active
+        </button>
+    </div>
+
+    <div th:if="${activePlanId != plan.id}">
+        <form action="/subscriptions/pay" method="get">
+            <input type="hidden" name="planId" th:value="${plan.id}">
+            <button class="subscribe-btn" th:text="${activePlanId != null ? 'Upgrade Plan' : 'Subscribe Now'}"></button>
+        </form>
+    </div>
+</div>
+    </div>
+</div>
+
+<div id="about" class="section-wrapper" style="background: #111;">
+    <h2 class="section-title">About <span>Iron Forge</span></h2>
+    <p style="color: #aaa; margin-bottom: 50px; font-size: 18px;">Built for athletes, by athletes. Discover what drives us.</p>
+    
+    <div class="about-grid">
+        <div class="about-card">
+            <h2>Our Mission</h2>
+            <p>At Iron Forge Gym, our mission isn't just about lifting weights; it's about forging mental and physical resilience. We provide the ultimate environment for individuals who are serious about transforming their bodies and their lives.</p>
+        </div>
+
+        <div class="about-card">
+            <h2>Premium Facilities</h2>
+            <p>When you step through our doors, you get access to the best equipment in the industry. We don't cut corners on your fitness journey.</p>
+            <ul class="perks">
+                <li>State-of-the-art Strength & Cardio zones</li>
+                <li>Olympic Lifting platforms</li>
+                <li>Dedicated Cross-Training turf</li>
+                <li>Premium locker rooms and showers</li>
+            </ul>
+        </div>
+
+        <div class="about-card full-card">
+            <h2>Join The Elite Community</h2>
+            <p style="max-width: 800px; margin: 0 auto;">Iron Forge isn't just a gym; it's a brotherhood and sisterhood of individuals striving for greatness. Whether you are a beginner looking to build a foundation or a seasoned pro preparing for competition, you belong here.</p>
+        </div>
+    </div>
+</div>
+
+</body>
+</html>
